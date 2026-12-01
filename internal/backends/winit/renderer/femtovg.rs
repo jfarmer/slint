@@ -211,6 +211,15 @@ fn wgpu_backends_to_avoid() -> i_slint_core::graphics::wgpu_30::wgpu::Backends {
     }
 }
 
+/// Prepares the default WGPU device.
+#[cfg(all(feature = "renderer-femtovg-wgpu", not(target_arch = "wasm32")))]
+pub(crate) fn spawn_gpu_warmup() {
+    i_slint_core::graphics::wgpu_30::spawn_default_device(
+        wgpu_backends_to_avoid(),
+        |_adapter, _device, _queue| {},
+    );
+}
+
 #[cfg(feature = "renderer-femtovg-wgpu")]
 pub struct WGPUFemtoVGRenderer {
     renderer: FemtoVGRenderer<i_slint_renderer_femtovg::wgpu::WGPUBackend>,
