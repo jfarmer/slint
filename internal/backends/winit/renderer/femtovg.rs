@@ -211,12 +211,21 @@ fn wgpu_backends_to_avoid() -> i_slint_core::graphics::wgpu_30::wgpu::Backends {
     }
 }
 
-/// Prepares the default WGPU device.
+/// Prepares the default WGPU device and retains completed Metal pipeline warm-up.
 #[cfg(all(feature = "renderer-femtovg-wgpu", not(target_arch = "wasm32")))]
 pub(crate) fn spawn_gpu_warmup() {
+    use i_slint_core::graphics::wgpu_30::wgpu;
     i_slint_core::graphics::wgpu_30::spawn_default_device(
         wgpu_backends_to_avoid(),
-        |_adapter, _device, _queue| {},
+        |adapter, device, queue| {
+            if adapter.get_info().backend == wgpu::Backend::Metal {
+                if let Some(cache) = i_slint_renderer_femtovg::wgpu::warm_up_pipelines(
+                    device, queue, wgpu::TextureFormat::Bgra8Unorm,
+                ) {
+                    i_slint_renderer_femtovg::wgpu::retain_warmed_pipelines(cache);
+                }
+            }
+        },
     );
 }
 
