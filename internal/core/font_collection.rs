@@ -37,7 +37,9 @@ pub fn prefetch() -> Option<PrefetchGuard> {
             .spawn(|| {
                 let _span = i_slint_common::startup_trace::Span::new("fontique.collection_thread")
                     .with_thread_cpu("fontique.collection_thread.thread_cpu_ns");
-                sharedfontique::system_collection(true)
+                let collection = sharedfontique::system_collection(true);
+                sharedfontique::spawn_han_fallback_warm_up(&collection);
+                collection
             })
             .ok()?;
         PENDING.set(Some(Pending::Prefetching(worker)));
