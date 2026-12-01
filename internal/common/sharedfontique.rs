@@ -17,6 +17,7 @@ use std::sync::Arc;
 /// When `shared` is true, the collection uses `Arc`-based internal sharing,
 /// so that clones share the underlying data and mutations are visible across clones.
 pub fn create_collection(shared: bool) -> Collection {
+    let _collection_span = crate::startup_trace::Span::new("fontique.create_collection");
     init_collection(system_collection(shared), shared)
 }
 
@@ -24,6 +25,7 @@ pub fn create_collection(shared: bool) -> Collection {
 /// Pass the result to [`init_collection`].
 pub fn system_collection(shared: bool) -> fontique::Collection {
     let create = || {
+        let _span = crate::startup_trace::Span::new("fontique.collection_new");
         fontique::Collection::new(fontique::CollectionOptions { shared, system_fonts: !cfg!(miri) })
     };
     // Fontique's Foundation calls autorelease their results,
@@ -37,8 +39,10 @@ pub fn system_collection(shared: bool) -> fontique::Collection {
 /// Adds the fonts from `SLINT_DEFAULT_FONT` and `SLINT_FONT_PATH` to a collection from [`system_collection`].
 /// They become the default font and the generic families.
 pub fn init_collection(mut collection: fontique::Collection, shared: bool) -> Collection {
-    let mut source_cache =
-        if shared { fontique::SourceCache::new_shared() } else { fontique::SourceCache::default() };
+    let mut source_cache = {
+        let _span = crate::startup_trace::Span::new("fontique.source_cache_new");
+        if shared { fontique::SourceCache::new_shared() } else { fontique::SourceCache::default() }
+    };
 
     // Preserves insertion order — the primary (SLINT_DEFAULT_FONT) lands first, fallbacks
     // (SLINT_FONT_PATH) follow. The runtime bitmap-font fallback and the compile-time

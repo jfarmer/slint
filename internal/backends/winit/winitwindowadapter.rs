@@ -735,6 +735,7 @@ impl WinitWindowAdapter {
             reset_activation_token_env();
         }
 
+        let _ensure_span = i_slint_common::startup_trace::Span::new("winit.ensure_window");
         // Never show the window right away, as we
         //  a) need to compute the correct size based on the scale factor before it's shown on the screen (handled by set_visible)
         //  b) need to create the accesskit adapter before it's shown on the screen, as required by accesskit.
@@ -778,6 +779,7 @@ impl WinitWindowAdapter {
         #[cfg(target_os = "windows")]
         subclass_window_for_transparent_erase(&winit_window, self.self_weak.clone());
 
+        let theme_span = i_slint_common::startup_trace::Span::new("winit.initial_theme");
         // Push the host shell's color scheme and accent color to the SlintContext.
         // With `xdg_desktop_settings` the backend-wide portal watcher (spawned in
         // `Backend::bind_context`) is responsible for that; we only echo the
@@ -806,6 +808,8 @@ impl WinitWindowAdapter {
             }
         }
 
+        drop(theme_span);
+        let scale_span = i_slint_common::startup_trace::Span::new("winit.initial_scale_factor");
         let scale_factor =
             overriding_scale_factor.unwrap_or_else(|| winit_window.scale_factor() as f32);
         self.window()
@@ -829,12 +833,17 @@ impl WinitWindowAdapter {
             ));
         }
 
+        drop(scale_span);
+        let throttle_span = i_slint_common::startup_trace::Span::new("winit.create_frame_throttle");
         let frame_throttle = crate::frame_throttle::create_frame_throttle(
             self.self_weak.clone(),
             &winit_window,
             self.shared_backend_data.is_wayland,
         );
 
+        drop(throttle_span);
+        let adapters_span =
+            i_slint_common::startup_trace::Span::new("winit.install_window_adapters");
         *self.winit_window_or_none.borrow_mut() = WinitWindowOrNone::HasWindow {
             window: winit_window.clone(),
             frame_throttle,
@@ -877,6 +886,8 @@ impl WinitWindowAdapter {
             ),
         };
 
+        drop(adapters_span);
+        let menus_span = i_slint_common::startup_trace::Span::new("winit.initial_menus");
         #[cfg(muda)]
         {
             let menubar = self.menubar();
@@ -899,7 +910,9 @@ impl WinitWindowAdapter {
             }
         }
 
+        drop(menus_span);
         if show_after_creation {
+            let _span = i_slint_common::startup_trace::Span::new("winit.initial_set_visibility");
             self.shown.set(WindowVisibility::Hidden);
             self.set_visibility(WindowVisibility::ShownFirstTime)?;
         }
@@ -985,6 +998,7 @@ impl WinitWindowAdapter {
 
     /// Draw the items of the specified `component` in the given window.
     pub fn draw(&self) -> Result<(), PlatformError> {
+        let _span = i_slint_common::startup_trace::Span::new("winit.adapter_draw");
         if matches!(self.shown.get(), WindowVisibility::Hidden) {
             return Ok(()); // caller bug, doesn't make sense to call draw() when not shown
         }
@@ -1884,12 +1898,17 @@ impl WinitWindowAdapter {
                 return Ok(());
             };
 
+            let _visibility_span =
+                i_slint_common::startup_trace::Span::new("winit.show_existing_window");
+            let preferred_span =
+                i_slint_common::startup_trace::Span::new("winit.show_preferred_size");
             let runtime_window = WindowInner::from_pub(self.window());
 
             let scale_factor = runtime_window.scale_factor() as f64;
 
             #[allow(unused_mut)]
             let mut preferred_size = self.preferred_size().unwrap_or_default();
+            drop(preferred_span);
 
             #[cfg(target_arch = "wasm32")]
             if let Some(html_canvas) = winit_window.canvas() {
@@ -1917,6 +1936,7 @@ impl WinitWindowAdapter {
             {
                 // use the Slint's window Scale factor to take in account the override
                 let size = preferred_size.to_physical::<u32>(scale_factor);
+                let _span = i_slint_common::startup_trace::Span::new("winit.show_resize");
                 self.resize_window(size.into())?;
             };
 
@@ -1932,7 +1952,10 @@ impl WinitWindowAdapter {
                 }
             }
 
-            winit_window.set_visible(true);
+            {
+                let _span = i_slint_common::startup_trace::Span::new("winit.set_native_visible");
+                winit_window.set_visible(true);
+            }
 
             // X11 and Windows discard what is drawn into a window that isn't mapped,
             // which the buffer age a software surface reports doesn't account for.
@@ -2124,6 +2147,10 @@ impl WindowAdapter for WinitWindowAdapter {
     }
 
     fn request_redraw(&self) {
+        i_slint_common::startup_trace::record(
+            "winit.request_redraw",
+            u64::from(self.pending_redraw.get()),
+        );
         if !self.pending_redraw.replace(true)
             && self.shown.get() != WindowVisibility::Hidden
             && let WinitWindowOrNone::HasWindow { window, frame_throttle, .. } =

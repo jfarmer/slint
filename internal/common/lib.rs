@@ -20,6 +20,8 @@ pub mod pre_rendered;
 #[cfg(feature = "shared-fontique")]
 pub mod sharedfontique;
 
+pub mod startup_trace;
+
 pub mod styled_text;
 pub mod unicode_utils;
 

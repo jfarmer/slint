@@ -373,6 +373,7 @@ pub async fn async_init_instance_adapter_device_queue_surface(
     let surface_target = surface_target.into();
 
     let create_surface = |instance: &wgpu::Instance| {
+        let _span = i_slint_common::startup_trace::Span::new("wgpu.create_surface");
         match surface_target {
             SurfaceTarget::WindowHandle(window_handle) => instance.create_surface(window_handle),
             // Safety: The caller ensures the DRM file descriptor in the surface target
@@ -402,6 +403,7 @@ pub async fn async_init_instance_adapter_device_queue_surface(
         }
         #[cfg(feature = "unstable-wgpu-30")]
         Some(RequestedGraphicsAPI::WGPU30(api::WGPUConfiguration::Automatic(wgpu30_settings))) => {
+            let instance_span = i_slint_common::startup_trace::Span::new("wgpu.instance");
             let instance =
                 wgpu::util::new_instance_with_webgpu_detection(wgpu::InstanceDescriptor {
                     backends: mask_backends(wgpu30_settings.backends, backends_to_avoid),
@@ -411,6 +413,7 @@ pub async fn async_init_instance_adapter_device_queue_surface(
                     display: None,
                 })
                 .await;
+            drop(instance_span);
 
             let surface = create_surface(&instance)?;
 

@@ -31,9 +31,14 @@ impl Drop for PrefetchGuard {
 pub fn prefetch() -> Option<PrefetchGuard> {
     #[cfg(all(feature = "std", feature = "shared-parley", not(target_family = "wasm")))]
     if crate::SlintContext::current().is_none() && PENDING.with_borrow(Option::is_none) {
+        let _span = i_slint_common::startup_trace::Span::new("fontique.spawn_collection");
         let worker = std::thread::Builder::new()
             .name("slint-font-collection".into())
-            .spawn(|| sharedfontique::system_collection(true))
+            .spawn(|| {
+                let _span = i_slint_common::startup_trace::Span::new("fontique.collection_thread")
+                    .with_thread_cpu("fontique.collection_thread.thread_cpu_ns");
+                sharedfontique::system_collection(true)
+            })
             .ok()?;
         PENDING.set(Some(Pending::Prefetching(worker)));
         return Some(PrefetchGuard { _not_send: core::marker::PhantomData });
@@ -59,6 +64,8 @@ pub(crate) fn take_or_create() -> sharedfontique::Collection {
     #[cfg(feature = "std")]
     match PENDING.take() {
         Some(Pending::Prefetching(worker)) => {
+            let _span = i_slint_common::startup_trace::Span::new("fontique.collection_join")
+                .with_amount(u64::from(!worker.is_finished()));
             let collection = worker.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
             return sharedfontique::init_collection(collection, true);
         }
